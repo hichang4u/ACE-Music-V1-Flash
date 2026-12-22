@@ -793,7 +793,7 @@ $("cover-file").onchange=async(event)=>{
   if(!file||!active) return;
   try {
     const response=await fetch(`/api/sessions/${active.id}/cover`,{method:"POST",headers:{"Content-Type":file.type},body:file});
-    if(!response.ok) throw new Error(t("error.request",{status:response.status}));
+    if(!response.ok) throw new Error((await response.json().catch(()=>({}))).error||t("error.request",{status:response.status}));
     active.song=await response.json();
     showSong();
     loadHistory();
