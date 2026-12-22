@@ -180,8 +180,9 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
     } else if path.ends_with("/stems/references") {
         50_000_000
     } else if path.ends_with("/cover") {
-        // The cover route takes images of any size.
-        usize::MAX
+        // The whole body is held in memory before it is written, so even a cover needs a
+        // bound; 50 MB is far above any cover image a page would send.
+        50_000_000
     } else {
         64_000
     };
@@ -192,6 +193,8 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
                 "The audio file must be smaller than 300 MB"
             } else if path.ends_with("/stems/references") {
                 "The voice reference must be smaller than 50 MB"
+            } else if path.ends_with("/cover") {
+                "The cover image must be smaller than 50 MB"
             } else {
                 "request too large"
             };

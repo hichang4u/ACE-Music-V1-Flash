@@ -1380,6 +1380,7 @@ const SERVER_TEXT = {
     "Wait for the current task on this song to finish": "请等待这首歌当前的任务完成。",
     "Upload the voice reference again": "请重新上传参考录音。",
     "The voice reference must be smaller than 50 MB": "参考录音须小于 50 MB。",
+    "The cover image must be smaller than 50 MB": "封面图片须小于 50 MB。",
     "A voice reference must be shorter than 10 minutes": "参考录音须短于 10 分钟。",
     "No Mandarin lyrics to sing": "没有可唱的中文歌词。",
     "No sung notes found in this track": "这条轨里没有识别到歌声音符。",
