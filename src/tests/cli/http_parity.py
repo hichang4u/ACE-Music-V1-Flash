@@ -356,11 +356,12 @@ class HttpParity(ServicePair):
     def test_transcription_result_events_and_second_read(self):
         keys = self.create(abc=False)
         for index in range(2):
-            status, result = self.request(
-                index,
-                "/api/cover/setup",
-                {"folder": str(self.root / str(index) / "sheetsage")},
-            )
+            folder = self.root / str(index) / "sheetsage"
+            # The service runs nothing in a folder without these files.
+            (folder / "SheetSage2").mkdir(parents=True, exist_ok=True)
+            for name in ("config.json", "model.safetensors", "infer.py"):
+                (folder / "SheetSage2" / name).touch()
+            status, result = self.request(index, "/api/cover/setup", {"folder": str(folder)})
             self.assertEqual(status, 200, result)
             self.assertTrue(result["ready"])
         for _ in range(2):

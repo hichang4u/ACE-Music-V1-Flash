@@ -26,6 +26,8 @@ from ..host.tools import tool_path
 from ..timeline import SAMPLE_RATE
 
 RUNNER = Path(__file__).with_name("sheetsage2_runner.py")
+# What a SheetSage2 installation holds; sheetsage2_runner.py --check looks for the same files.
+INSTALL_FILES = ("config.json", "model.safetensors", "infer.py")
 
 
 def read_tags(data: bytes) -> dict:
@@ -150,6 +152,13 @@ class SheetSage2:
         """Check a folder by running the runner in it, and remember the folder when it works."""
         folder = folder.expanduser().resolve()
         state = {"folder": str(folder), "python": str(environment_python(folder))}
+        # The folder comes from the page. Run nothing in it until it has the files of a
+        # SheetSage2 installation; the runner checks the same files once it starts.
+        missing = [f"SheetSage2/{name}" for name in INSTALL_FILES if not (folder / "SheetSage2" / name).is_file()]
+        if missing:
+            state.update(ready=False, missing=missing, error="Missing " + ", ".join(missing))
+            self.checked = state
+            return state
         try:
             report = self.run(folder, "--check")
             state.update(report, ready=bool(report.get("ok")))
