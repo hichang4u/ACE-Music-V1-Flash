@@ -89,6 +89,10 @@ try:
     info = http("/api/info")
     assert info["readiness"] == "ready", info
     print("Native service warmup", round(time.monotonic() - start, 2), "s", flush=True)
+    # A staged launch (the default on Apple chips below Max and on small GPUs) unloads the
+    # language model before the DiT, so its executor runs one song at a time.
+    staged = http("/api/launch").get("applied", {}).get("staged") is True
+    print("Launch:", "staged, one song at a time" if staged else "streamed, songs run together", flush=True)
     assert not (OUT / "service/service.sqlite3").exists()
     first = call(
         "Native service real generation",
@@ -147,22 +151,47 @@ try:
         ),
     )
     ids = batch["batch"]
-    wait(lambda: len(http("/api/info")["running"]) == 2)
+    peak = 0
+
+    def running():
+        global peak
+        songs = http("/api/info")["running"]
+        peak = max(peak, len(songs))
+        return songs
+
+    if staged:
+        # The second song waits in the queue until the first leaves the executor.
+        wait(lambda: running() == [ids[0]])
+        assert http(f"/api/sessions/{ids[1]}")["status"] == "queued"
+    else:
+        wait(lambda: len(running()) == 2)
     # A long plan or a busy machine can put the first packet past page one.
     cursor = 0
 
     def heard_audio():
         global cursor
+        running()  # sample how many songs run together
         events = http(f"/api/sessions/{ids[0]}/events?since={cursor}")["events"]
         if events:
             cursor = events[-1]["seq"]
         return any(e["event"] == "audio" for e in events)
 
     wait(heard_audio)
-    paused = call("Pause one of two concurrent songs", ["pause", ids[0], "--json"])
+    label = "Pause the first of two queued songs" if staged else "Pause one of two concurrent songs"
+    paused = call(label, ["pause", ids[0], "--json"])
     assert paused["status"] == "paused"
-    assert http(f"/api/sessions/{ids[1]}")["status"] == "running"
-    wait(lambda: http(f"/api/sessions/{ids[1]}")["status"] == "complete")
+    if staged:
+        # Pausing the first song frees the executor for the queued one.
+        wait(lambda: ids[1] in running())
+    else:
+        assert http(f"/api/sessions/{ids[1]}")["status"] == "running"
+
+    def second_complete():
+        running()  # sample how many songs run together
+        return http(f"/api/sessions/{ids[1]}")["status"] == "complete"
+
+    wait(second_complete)
+    assert peak == (1 if staged else 2), f"at most {peak} songs ran together"
     resumed = call("Resume checkpoint", ["resume", ids[0], "-o", OUT / "resumed.flac", "--json"])
     assert resumed["seconds"] > 30
     import numpy as np
