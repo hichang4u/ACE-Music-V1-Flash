@@ -1,6 +1,6 @@
 # ACE Music HTTP API
 
-The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the page and the `acemusic` command use. This page is the compact table of every request; [docs/API.md](../../../docs/API.md) has the same API with examples. Requests and replies are JSON unless noted; an error reply is `{"error": "message"}` with status 400 (a bad request, or an unknown song in a POST), 404 (an unknown song in a GET), 409 (SheetSage2 not installed), 502 (SheetSage2 failed) or 503 (models still loading).
+The service (`acemusic serve`, default `http://127.0.0.1:23765`) is what the page and the `acemusic` command use. This page is the compact table of every request; [docs/API.md](../../../docs/API.md) has the same API with examples. Requests and replies are JSON unless noted; an error reply is `{"error": "message"}` with status 400 (a bad request, or an unknown song in a POST), 401 (the service was started with `ACEMUSIC_API_TOKEN` and the request did not carry it; see [docs/API.md](../../../docs/API.md#basics)), 404 (an unknown song in a GET), 409 (SheetSage2 not installed), 502 (SheetSage2 failed) or 503 (models still loading).
 
 ## Contents
 

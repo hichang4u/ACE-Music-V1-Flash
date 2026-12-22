@@ -13,8 +13,9 @@ pub fn proxy(listener: std::net::TcpListener, upstream: u16) -> Result<i32> {
         .enable_all()
         .build()?
         .block_on(async {
-            let router =
-                Router::new().fallback(move |request: Request| proxy_request(upstream, request));
+            let router = Router::new()
+                .fallback(move |request: Request| proxy_request(upstream, request))
+                .layer(axum::middleware::map_response(super::guard::secure_headers));
             axum::serve(tokio::net::TcpListener::from_std(listener)?, router)
                 .with_graceful_shutdown(async {
                     let _ = tokio::signal::ctrl_c().await;
@@ -27,6 +28,9 @@ pub fn proxy(listener: std::net::TcpListener, upstream: u16) -> Result<i32> {
 async fn proxy_request(upstream: u16, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     if let Some(refused) = super::guard::check(&parts) {
+        return refused;
+    }
+    if let Some(refused) = super::guard::authenticate(&parts) {
         return refused;
     }
     let path = parts.uri.path();
@@ -70,16 +74,19 @@ async fn proxy_request(upstream: u16, request: Request) -> Response {
             .build()
             .into();
         let url = format!("http://127.0.0.1:{upstream}{}", parts.uri);
+        let authorization = super::guard::bearer();
         let mut response = if parts.method == "GET" {
-            agent
-                .get(url)
-                .header("Content-Type", "application/json")
-                .call()?
+            let mut request = agent.get(url).header("Content-Type", "application/json");
+            if let Some(value) = &authorization {
+                request = request.header("Authorization", value);
+            }
+            request.call()?
         } else {
-            agent
-                .post(url)
-                .header("Content-Type", "application/json")
-                .send(bytes.as_ref())?
+            let mut request = agent.post(url).header("Content-Type", "application/json");
+            if let Some(value) = &authorization {
+                request = request.header("Authorization", value);
+            }
+            request.send(bytes.as_ref())?
         };
         Ok(Reply {
             status: response.status().as_u16(),

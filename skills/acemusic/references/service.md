@@ -129,6 +129,8 @@ Connections to `localhost`, `127.0.0.1` and `::1` bypass shell HTTP proxies auto
 
 The server binds to loopback. `--port` changes its port; `ACEMUSIC_HOST` tells clients where to connect. It does not expose the server on a network interface.
 
+A service started with `ACEMUSIC_API_TOKEN` (16 or more characters of `A-Z a-z 0-9 - . _ ~`) refuses `/api/` requests that lack `Authorization: Bearer <token>` with 401. Set the same variable for `acemusic` commands and they send it; open the page once as `/?token=<token>` to store it in a cookie. Use it whenever `ACEMUSIC_ALLOWED_HOSTS` lets other names reach the service.
+
 Without `--port` and `ACEMUSIC_HOST` the service takes port 23765, or the next free one up to 23784 when another program holds it, and writes its address to `service.json` beside `settings.json`. Clients read that file, so `acemusic run`, `acemusic ps` and the desktop app reach the service whichever port it became; `acemusic ps` prints the address. A named port is taken as given: when it is in use the start fails and says so, and a client that is answered there by another program reports that program's port instead of its reply. `GET /api/identity` answers `{"service": "acemusic", "version": ...}`; it is how a client tells this service from another program.
 
 ```sh

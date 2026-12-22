@@ -168,6 +168,9 @@ impl Launcher {
     fn command(&self) -> Command {
         let mut command = Command::new(&self.cli);
         command.env("ACEMUSIC_HOST", self.url.as_str());
+        // The app's own requests and its page carry no API token, and its service listens on
+        // this computer only. A token left in the shell that opened the app must not lock it out.
+        command.env_remove(acemusic::address::API_TOKEN);
         acemusic::runtime::quiet_console(&mut command);
         command
     }

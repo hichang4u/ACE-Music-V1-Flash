@@ -19,6 +19,8 @@ pub struct Service {
     /// The user named the address (ACEMUSIC_HOST or --port); otherwise it was found.
     explicit: bool,
     agent: Agent,
+    /// `Authorization` value from ACEMUSIC_API_TOKEN, for a service that requires it.
+    authorization: Option<String>,
 }
 
 /// Shutdown needs a refused connection as evidence of exit. A timeout, DNS or
@@ -65,10 +67,14 @@ impl Service {
             config = config.proxy(None);
         }
         let agent = config.build().into();
+        let authorization = acemusic::address::api_token()
+            .map_err(anyhow::Error::msg)?
+            .map(|token| format!("Bearer {token}"));
         Ok(Self {
             host,
             explicit,
             agent,
+            authorization,
         })
     }
 
@@ -81,15 +87,17 @@ impl Service {
     ) -> Result<Response<Body>> {
         let url = format!("{}{path}", self.host);
         let response = if method == "GET" {
-            self.agent
-                .get(&url)
-                .config()
-                .timeout_global(timeout)
-                .build()
-                .call()
+            let mut request = self.agent.get(&url);
+            if let Some(value) = &self.authorization {
+                request = request.header("Authorization", value);
+            }
+            request.config().timeout_global(timeout).build().call()
         } else {
-            self.agent
-                .post(&url)
+            let mut request = self.agent.post(&url);
+            if let Some(value) = &self.authorization {
+                request = request.header("Authorization", value);
+            }
+            request
                 .config()
                 .timeout_global(timeout)
                 .build()
@@ -240,12 +248,15 @@ impl Service {
         let encoded =
             percent_encoding::utf8_percent_encode(&name, percent_encoding::NON_ALPHANUMERIC)
                 .to_string();
-        let response = self
+        let mut request = self
             .agent
             .post(format!("{}/api/library/upload", self.host))
             .header("Content-Type", "application/octet-stream")
-            .header("X-Filename", &encoded)
-            .send(fs::File::open(path)?)?;
+            .header("X-Filename", &encoded);
+        if let Some(value) = &self.authorization {
+            request = request.header("Authorization", value);
+        }
+        let response = request.send(fs::File::open(path)?)?;
         Ok(self
             .check(response, "POST", "/api/library/upload")?
             .body_mut()

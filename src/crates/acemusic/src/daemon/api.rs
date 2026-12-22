@@ -110,7 +110,10 @@ pub fn serve(listener: std::net::TcpListener, app: Arc<App>) -> Result<()> {
         .build()?;
 
     runtime.block_on(async {
-        let router = Router::new().fallback(handler).with_state(app.clone());
+        let router = Router::new()
+            .fallback(handler)
+            .with_state(app.clone())
+            .layer(axum::middleware::map_response(super::guard::secure_headers));
         let listener = tokio::net::TcpListener::from_std(listener)?;
         axum::serve(listener, router)
             .with_graceful_shutdown(shutdown(app))
@@ -162,6 +165,9 @@ async fn handler(State(app): State<Arc<App>>, request: Request) -> Response {
         .expect("request semaphore stays open");
     let (parts, body) = request.into_parts();
     if let Some(refused) = super::guard::check(&parts) {
+        return refused;
+    }
+    if let Some(refused) = super::guard::authenticate(&parts) {
         return refused;
     }
     let path = parts.uri.path().to_string();
