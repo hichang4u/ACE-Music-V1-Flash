@@ -21,6 +21,39 @@ const REVISION: &str = env!("ACEMUSIC_RUNTIME_REVISION");
 // its format revision as stale and stops every installation: uv 0.12.22 and later write
 // revision 5, which uv.lock has. CI checks uv.lock with this version (desktop.yml, `lock`).
 const UV_VERSION: &str = "0.13.12";
+// SHA-256 of `https://astral.sh/uv/{UV_INSTALLER_VERSION}/install.{sh,ps1}`, the release's
+// `uv-installer.sh` and `uv-installer.ps1` (both sources give the same digests). The script
+// checks the uv archive it downloads against digests written into it, so pinning the script
+// pins uv as well. A new UV_VERSION needs new digests: the test `uv_installer_is_pinned`
+// fails until UV_INSTALLER_VERSION names the same version.
+const UV_INSTALLER_VERSION: &str = "0.13.12";
+const UV_INSTALLER_SHA256: [(&str, &str); 2] = [
+    (
+        "sh",
+        "7652f135d4710dcc40f4b243598d94a72b4f13bad3115ce560d66240fb6681a5",
+    ),
+    (
+        "ps1",
+        "5780b29f89e4b28810b4b00e9f9d62767f069cccd1c5128f7a82675fff30c7cf",
+    ),
+];
+
+/// Refuse a downloaded uv installer whose digest is not the pinned one, before it runs.
+fn check_uv_installer(extension: &str, script: &[u8]) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let expected = UV_INSTALLER_SHA256
+        .iter()
+        .find(|(name, _)| *name == extension)
+        .map(|(_, digest)| *digest)
+        .with_context(|| format!("No pinned digest for install.{extension}"))?;
+    let actual = format!("{:x}", Sha256::digest(script));
+    if actual != expected {
+        bail!(
+            "The uv {UV_INSTALLER_VERSION} installer did not match its pinned checksum (expected {expected}, got {actual}); it was not run"
+        );
+    }
+    Ok(())
+}
 
 /// Installation location shared by the GUI and terminal, independent of cwd/Conda.
 pub fn root() -> PathBuf {
@@ -645,7 +678,7 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
     }
     progress("Installing uv for ACE Music (shell configuration stays unchanged)…");
     let extension = if cfg!(windows) { "ps1" } else { "sh" };
-    let url = format!("https://astral.sh/uv/{UV_VERSION}/install.{extension}");
+    let url = format!("https://astral.sh/uv/{UV_INSTALLER_VERSION}/install.{extension}");
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .proxy(crate::fetch::proxy())
         .build()
@@ -655,7 +688,8 @@ pub(crate) fn find_uv(root: &Path, progress: &mut impl FnMut(&str)) -> Result<Pa
         .call()
         .context("Could not download the official uv installer")?
         .body_mut()
-        .read_to_string()?;
+        .read_to_vec()?;
+    check_uv_installer(extension, &script)?;
     let installer = root.join(format!("install-uv.{extension}"));
     fs::write(&installer, script)?;
     let mut command = if cfg!(windows) {
@@ -1256,6 +1290,24 @@ mod tests {
         assert!(!at_least("0.13", UV_VERSION));
         let lock = include_str!("../../../../uv.lock");
         assert!(lock.lines().any(|line| line == "revision = 5"));
+    }
+
+    #[test]
+    fn uv_installer_is_pinned() {
+        assert_eq!(
+            UV_INSTALLER_VERSION, UV_VERSION,
+            "update UV_INSTALLER_SHA256 too"
+        );
+        for extension in ["sh", "ps1"] {
+            let (_, digest) = UV_INSTALLER_SHA256
+                .iter()
+                .find(|(name, _)| *name == extension)
+                .unwrap();
+            assert!(digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()));
+            let error = check_uv_installer(extension, b"echo tampered").unwrap_err();
+            assert!(error.to_string().contains("pinned checksum"), "{error}");
+        }
+        assert!(check_uv_installer("bat", b"").is_err());
     }
 
     #[test]
