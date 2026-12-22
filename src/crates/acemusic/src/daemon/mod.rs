@@ -687,6 +687,18 @@ enum SwitchFailure {
 }
 
 pub fn serve(options: &ArgMatches) -> Result<i32> {
+    // A malformed token stops the service here rather than locking every client out later.
+    let token = acemusic::address::api_token().map_err(anyhow::Error::msg)?;
+    if token.is_none()
+        && std::env::var(guard::ALLOWED_HOSTS).is_ok_and(|hosts| !hosts.trim().is_empty())
+    {
+        eprintln!(
+            "Warning: {} lets requests for other host names in, but {} is not set; \
+             anyone who reaches this service can use its API.",
+            guard::ALLOWED_HOSTS,
+            acemusic::address::API_TOKEN
+        );
+    }
     let mut options = options.clone();
     let mut switch_failure = None;
     loop {

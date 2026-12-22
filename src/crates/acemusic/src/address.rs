@@ -15,6 +15,35 @@ pub fn url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
 
+/// A token the service then requires on `/api` requests, for a service reached from beyond
+/// this computer (a reverse proxy named in `ACEMUSIC_ALLOWED_HOSTS`, a shared tunnel). The
+/// command line sends it from the same variable. The desktop app starts its service without it.
+pub const API_TOKEN: &str = "ACEMUSIC_API_TOKEN";
+
+/// The token from `ACEMUSIC_API_TOKEN`, if set: surrounding spaces removed, empty means none.
+/// It travels in a header and a cookie, so it may use only letters, digits and `-._~`.
+pub fn api_token() -> Result<Option<String>, String> {
+    let Some(token) = env::var(API_TOKEN)
+        .ok()
+        .map(|token| token.trim().to_string())
+        .filter(|token| !token.is_empty())
+    else {
+        return Ok(None);
+    };
+    if token.len() < 16 {
+        return Err(format!("{API_TOKEN} must be at least 16 characters long"));
+    }
+    if !token
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))
+    {
+        return Err(format!(
+            "{API_TOKEN} may use only letters, digits and the characters - . _ ~"
+        ));
+    }
+    Ok(Some(token))
+}
+
 fn home() -> PathBuf {
     env::var_os("HOME")
         .or_else(|| env::var_os("USERPROFILE"))

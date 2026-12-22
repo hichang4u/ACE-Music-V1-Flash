@@ -26,8 +26,10 @@
 | | |
 | --- | --- |
 | 地址 | `http://127.0.0.1:23765`。如果其他程序占用了该端口，服务会依次查找下一个空闲端口，最多到 23784；`acemusic ps` 会显示当前使用的地址。 |
-| 访问范围 | 服务仅监听这台电脑上的连接，无需登录或密钥。如果要从另一台机器访问，你需要自行转发端口，例如使用 SSH 隧道。 |
+| 访问范围 | 服务仅监听这台电脑上的连接，无需登录；密钥可选（见 API 令牌）。如果要从另一台机器访问，你需要自行转发端口，例如使用 SSH 隧道。 |
 | Host 与 Origin | 为了不让浏览器里的网页访问 API，服务只接受 `Host` 为 `localhost`、`127.0.0.1` 或 `[::1]`（任意端口）的请求，并拒绝 `Origin` 来自其他网站的 `POST`。`curl` 等命令行工具和 SSH 隧道（`ssh -L`）无需额外设置。反向代理须发送回环地址的 `Host`，或在服务启动时用 `ACEMUSIC_ALLOWED_HOSTS`（逗号分隔）列出自己的域名。 |
+| API 令牌 | 可选。服务启动时若设置了 `ACEMUSIC_API_TOKEN`（至少 16 个字符，仅限 `A-Z a-z 0-9 - . _ ~`），除 `/api/identity` 外的所有 `/api/` 请求都必须带 `Authorization: Bearer <令牌>` 或 `acemusic_token` Cookie，否则返回 401。设置了同一变量时，`acemusic` 命令会自动发送该请求头。用 `http://HOST:PORT/?token=<令牌>` 打开一次页面：服务会重定向到去掉令牌的地址并设置 Cookie（`HttpOnly`、`SameSite=Strict`）。页面文件本身不需要令牌。通过 `ACEMUSIC_ALLOWED_HOSTS` 访问服务时请务必设置令牌，未设置时服务会给出警告。桌面应用不会把该变量传给它启动的服务。 |
+| 响应头 | 每个响应都带有 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer` 和 `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'`。 |
 | 方法 | `GET` 用于读取，`POST` 用于修改。不使用其他方法。 |
 | 请求体和响应体 | 除音频、图片和上传内容外，请求和响应均为 UTF-8 编码的 JSON。无字段的 `POST` 请求可使用 `{}` 或空请求体。JSON 请求大小上限为 64 kB。 |
 | 启动 | API 不会启动服务。使用 `acemusic service start` 或打开桌面应用来启动服务。 |
